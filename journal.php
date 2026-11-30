@@ -22,3 +22,4 @@ function journaliser(string $niveau, string $evenement, string $message): void
         error_log(trim($ligne));
     }
 }
+?>

@@ -1,48 +1,35 @@
 <?php
+require_once __DIR__ . '/gestion_secrets.php';
+require_once __DIR__ . '/journal.php';
 session_start();
-require_once("info_bdd.php");
-require_once 'journal.php';
-require_once 'gestion_secrets.php';
+require_once __DIR__ . '/info_bdd.php';
 
-$login = $_POST['login'] ?? '';
+$login = trim($_POST['login'] ?? '');
 $password = $_POST['password'] ?? '';
 
 if (!empty($login) && !empty($password)) {
     try {
-        // Hachage du mot de passe administrateur avant la requête
-        $mdpHashe = hasher_mdp($password);
-
-        // On cherche l'utilisateur dans la table 'users'
-        $stmt = $pdo->prepare("SELECT * FROM users WHERE login = :login AND mdp = :password");
-        $stmt->execute([
-            'login'    => $login, 
-            'password' => $mdpHashe
-        ]);
+        $stmt = $pdo->prepare("SELECT * FROM users WHERE login = :login");
+        $stmt->execute(['login' => $login]);
         $user = $stmt->fetch(PDO::FETCH_ASSOC);
 
-        if ($user) {
+        if ($user && verifier_mdp($password, $user['sel'], $pepper, $user['mdp'])) {
             session_regenerate_id(true);
 
-            // CRÉATION DE LA SESSION : On stocke le login et le rôle
             $_SESSION['login'] = $user['login'];
-            $_SESSION['role']  = $user['role']; 
+            $_SESSION['role']  = $user['role'];
 
-            // Journalisation du succès AVANT exit()
             journaliser('INFO', 'CONNEXION_ADMIN_OK', 'login=' . nettoyer_log($user['login']));
 
-            // Redirection vers l'espace admin
             header("Location: index.php?page=admin");
             exit();
         } else {
-            // Journalisation de l'échec AVANT exit()
             journaliser('WARNING', 'CONNEXION_ADMIN_ECHEC', 'login=' . nettoyer_log($login));
 
-            // Identifiants faux
             header("Location: index.php?page=connexion&erreur=" . urlencode("Identifiants ou mot de passe incorrects"));
             exit();
         }
     } catch (PDOException $e) {
-        // Journalisation de l'erreur SQL AVANT exit()
         journaliser('ERROR', 'BDD_ERREUR', 'Erreur SQL lors de la connexion admin');
 
         header("Location: index.php?page=connexion&erreur=" . urlencode("Erreur technique"));
