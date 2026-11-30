@@ -46,14 +46,13 @@ try {
     $nomChiffre    = chiffrer_donnee($nom, $cle_chiffrement);
     $prenomChiffre = chiffrer_donnee($prenom, $cle_chiffrement);
 
-    $sql = "INSERT INTO client (nom, prenom, pseudo, mdp, sel) VALUES (:nom, :prenom, :pseudo, :mdp, :sel)";
+    $sql = "INSERT INTO client (nom, prenom, pseudo, mdp, sel) VALUES (:nom, :prenom, :pseudo, :mdp)";
     $stmt = $pdo->prepare($sql);
     $stmt->execute([
         'nom'    => $nomChiffre,
         'prenom' => $prenomChiffre,
         'pseudo' => $pseudo,
         'mdp'    => $hash,
-        'sel'    => $salt
     ]);
 
     $nouvelId = $pdo->lastInsertId();

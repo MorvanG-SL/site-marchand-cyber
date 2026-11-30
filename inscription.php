@@ -1,56 +1,96 @@
-<h1 class="m-3 text-center text-white p-3 rounded" style="background-color: #4a90e2;">
-    Inscription
-</h1>
+<?php
+require_once __DIR__ . '/gestion_secrets.php';
+require_once __DIR__ . '/journal.php';
+session_start();
+require_once __DIR__ . '/info_bdd.php';
 
-<?php if (isset($_GET["erreur"])) { ?>
-    <div class="mt-2 p-3 w-75 mx-auto alert alert-danger">
-        <!-- Protection contre la faille XSS lors de l'affichage du message d'erreur -->
-        <?php echo htmlspecialchars($_GET["erreur"]); ?>
-    </div>
-<?php } ?>
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    journaliser('WARNING', 'ACCES_INVALIDE', 'Tentative accès direct sans POST sur inscription_client_exe.php');
+    header("Location: index.php?page=inscription");
+    exit();
+}
 
-<div class="card shadow mt-2 p-3 w-50 mx-auto">
-    <form action="inscription_client_exe.php" method="POST" onsubmit="return verifierCoordonnees();">
-        <div class="row mb-3">
-            <div class="col">
-                <label for="pseudo" class="form-label">Pseudo *</label>
-                <input type="text" class="form-control" id="pseudo" name="pseudo" minlength="3" maxlength="50" required>
-            </div>
-            <div class="col">
-                <label for="mdp" class="form-label">Mot de passe *</label>
-                <input type="password" class="form-control" id="mdp" name="mdp" minlength="12" required>
-            </div>
-        </div>
-        <div class="row mb-3">
-            <div class="col">
-                <label for="mdp2" class="form-label">Confirmer le mot de passe *</label>
-                <input type="password" class="form-control" id="mdp2" name="mdp2" minlength="12" required>
-            </div>
-        </div>
-        <div class="row mb-3">
-            <div class="col">
-                <label for="nom" class="form-label">Nom *</label>
-                <input type="text" class="form-control" id="nom" name="nom" maxlength="100" required>
-            </div>
-            <div class="col">
-                <label for="prenom" class="form-label">Prénom *</label>
-                <input type="text" class="form-control" id="prenom" name="prenom" maxlength="100" required>
-            </div>
-        </div>
-        <div class="row mb-3">
-            <div class="col">
-                <label for="mail" class="form-label">Mail</label>
-                <input type="email" class="form-control" id="mail" name="mail">
-            </div>
-            <div class="col">
-                <label for="telephone" class="form-label">Téléphone</label>
-                <input type="tel" class="form-control" id="telephone" name="telephone" placeholder="Ex: 0612345678">
-            </div>
-        </div>
-        <div class="mb-3 text-center">
-            <button type="submit" class="btn btn-primary">Valider</button>
-        </div>
-    </form>
-</div>
+// Récupération des champs exacts de inscription.php
+$pseudo    = trim($_POST['pseudo'] ?? '');
+$mdp       = $_POST['mdp'] ?? '';
+$mdp2      = $_POST['mdp2'] ?? '';
+$nom       = trim($_POST['nom'] ?? '');
+$prenom    = trim($_POST['prenom'] ?? '');
+$mail      = trim($_POST['mail'] ?? '');
+$telephone = trim($_POST['telephone'] ?? '');
 
-<script src="script.js"></script>
+// 1. Vérification des champs obligatoires (*)
+if (empty($pseudo) || empty($mdp) || empty($mdp2) || empty($nom) || empty($prenom)) {
+    journaliser('WARNING', 'INSCRIPTION_ECHEC', 'Champs obligatoires vides lors de l’inscription');
+    header("Location: index.php?page=inscription&erreur=" . urlencode("Veuillez remplir tous les champs obligatoires."));
+    exit();
+}
+
+// 2. Vérification de la longueur et de la correspondance des mots de passe
+if (strlen($mdp) < 12) {
+    journaliser('WARNING', 'INSCRIPTION_ECHEC', 'Mot de passe trop court : pseudo=' . nettoyer_log($pseudo));
+    header("Location: index.php?page=inscription&erreur=" . urlencode("Le mot de passe doit contenir au moins 12 caractères."));
+    exit();
+}
+
+if ($mdp !== $mdp2) {
+    journaliser('WARNING', 'INSCRIPTION_ECHEC', 'Mots de passe différents : pseudo=' . nettoyer_log($pseudo));
+    header("Location: index.php?page=inscription&erreur=" . urlencode("Les deux mots de passe ne correspondent pas."));
+    exit();
+}
+
+// 3. Validation du format du pseudo
+$pseudoSansTirets = str_replace(['-', '_'], '', $pseudo);
+if (strlen($pseudo) < 3 || strlen($pseudo) > 50 || !ctype_alnum($pseudoSansTirets)) {
+    journaliser('WARNING', 'INSCRIPTION_ECHEC', 'Format de pseudo invalide : pseudo=' . nettoyer_log($pseudo));
+    header("Location: index.php?page=inscription&erreur=" . urlencode("Le pseudo doit contenir entre 3 et 50 caractères alphanumériques."));
+    exit();
+}
+
+try {
+    // 4. Vérifier si le pseudo existe déjà
+    $check = $pdo->prepare("SELECT idClient FROM client WHERE pseudo = :pseudo");
+    $check->execute(['pseudo' => $pseudo]);
+
+    if ($check->fetch()) {
+        journaliser('WARNING', 'INSCRIPTION_ECHEC', 'Pseudo déjà existant : pseudo=' . nettoyer_log($pseudo));
+        header("Location: index.php?page=inscription&erreur=" . urlencode("Ce pseudo est déjà utilisé."));
+        exit();
+    }
+
+    // 5. Génération du sel aléatoire et hachage Argon2id avec le poivre
+    $salt = bin2hex(random_bytes(16));
+    $hash = hasher_mdp($mdp, $salt, $pepper);
+
+    // 6. Chiffrement des données personnelles
+    $nomChiffre       = chiffrer_donnee($nom, $cle_chiffrement);
+    $prenomChiffre    = chiffrer_donnee($prenom, $cle_chiffrement);
+    $mailChiffre      = $mail !== '' ? chiffrer_donnee($mail, $cle_chiffrement) : null;
+    $telephoneChiffre = $telephone !== '' ? chiffrer_donnee($telephone, $cle_chiffrement) : null;
+
+    // 7. Insertion en base de données
+    $sql = "INSERT INTO client (nom, prenom, pseudo, mail, telephone, mdp, sel) 
+            VALUES (:nom, :prenom, :pseudo, :mail, :telephone, :mdp, :sel)";
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute([
+        'nom'       => $nomChiffre,
+        'prenom'    => $prenomChiffre,
+        'pseudo'    => $pseudo,
+        'mail'      => $mailChiffre,
+        'telephone' => $telephoneChiffre,
+        'mdp'       => $hash,
+        'sel'       => $salt
+    ]);
+
+    $nouvelId = $pdo->lastInsertId();
+    journaliser('INFO', 'INSCRIPTION_CLIENT_OK', 'idClient=' . $nouvelId . ' pseudo=' . nettoyer_log($pseudo));
+
+    header("Location: index.php?page=connexionclient");
+    exit();
+
+} catch (PDOException $e) {
+    journaliser('ERROR', 'BDD_ERREUR', 'Erreur SQL inscription : ' . $e->getMessage());
+    header("Location: index.php?page=inscription&erreur=" . urlencode("Une erreur technique est survenue lors de l'inscription."));
+    exit();
+}
+?>
