@@ -22,10 +22,10 @@ if ($idCmd && $statut) {
 
         if ($succes) {
             // Retour vers la page admin avec message de succès
-            header("Location: index.php?page=admin&info=La commande n°$idCmd est désormais confirmée !");
+            header("Location: index.php?page=admin&info=" . urlencode("La commande n°$idCmd est désormais confirmée !"));
             exit();
         } else {
-            header("Location: index.php?page=admin&erreur=Échec de la mise à jour en base de données.");
+            header("Location: index.php?page=admin&erreur=" . urlencode("Échec de la mise à jour en base de données."));
             exit();
         }
 
@@ -35,6 +35,6 @@ if ($idCmd && $statut) {
     }
 } else {
     // Si on accède au fichier sans les données du formulaire
-    header("Location: index.php?page=admin&erreur=Données manquantes pour la modification.");
+    header("Location: index.php?page=admin&erreur=" . urlencode("Données manquantes pour la modification."));
     exit();
 }

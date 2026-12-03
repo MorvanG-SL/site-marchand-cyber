@@ -39,7 +39,7 @@ try {
     $pdo->commit();
     $_SESSION['panier'] = []; 
 
-    header("Location: index.php?page=mes_commandes&info=Commande envoyée. En attente de confirmation.");
+    header("Location: index.php?page=mes_commandes&info=" . urlencode("Commande envoyée. En attente de confirmation."));
     exit();
 
 } catch (Exception $e) {
