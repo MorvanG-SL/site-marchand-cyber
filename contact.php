@@ -24,6 +24,14 @@
                     <input type="checkbox" id="connexion">Abonnement à la newsletter ?
                 </label><br><br>
             </div>
+            <div class="captcha-container">
+                <canvas id="captchaCanvas" width="200" height="70"></canvas>
+                <button id="refreshBtn" type="button">↻</button>
+
+                <input type="text" id="userInput" placeholder="Entrez le texte" autocomplete="off" />
+                <button id="validateBtn" type="button">Valider</button>
+                <p id="message"></p>
+            </div>
             <div id="messageErreur" class="erreur"></div><br>
             <button type="button" onclick="verifierCoordonnees()">Valider
             </button>
